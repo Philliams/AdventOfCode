@@ -1,20 +1,72 @@
-# AdventOfCode
-This is my repo for AdventOfCode based off my python [ML template repo](https://github.com/Philliams/ml_template). Each day's code is completely separate in it's own module.
+# Advent of Code
 
-The intent of the code is to explore and refine python best practices. Notable, the following concepts are explored in this repo are:
-* Property-Based testing using `Hypothesis` library (see `./unittests` directory for test code.)
-* Auto-generated documentation from docstrings using `Sphinx`.
-* Code coverage report is generated and included as part of the documentation [here](https://philliams.github.io/AdventOfCode/#code-coverage).
-* Static analysis and type checking using `MyPy`.
-* CD/CI using `github actions` (see `.github/workflows` directory for build pipeline)
+Each year is self-contained, with a Makefile, language dependencies, and a
+directory for each implemented day.
 
+```text
+Makefile
+aoc2022/                 Python 3.10
+    Makefile
+    pyproject.toml
+    uv.lock
+    .python-version
+    utils.py
+    day1/
+        solution.py
+        input.txt
+    ...
+aoc2025/                 Julia
+    Makefile
+    Project.toml
+    day1/
+        part1.jl
+        part2.jl
+        input.txt
+        sample.txt
+    ...
+```
 
-To interact with the repo, a makefile is provided with some high-level commands:
-* `make env` will create a conda python environment
-* `make deps` will install the relevant dependencies from `dependencies\requirements.txt` (remember to activate the environment before installing the dependencies)
-* `make test` will run the local unit tests
-* `make run` is a convinience command to run the current day's main script
-* `make lint` will lint the code using `pre-commit`
-* `make doc` will generate local documentation using `sphinx`
+The 2025 days keep puzzle examples in `sample.txt` next to the solution.
+Existing puzzle implementations are preserved, including unfinished solutions.
 
-Auto-generated documentation is available [here](https://philliams.github.io/AdventOfCode/).
+Run commands from the repo root with GNU Make:
+
+```sh
+make deps year=2022
+make run year=2022 day=1
+make run-all year=2022
+make deps year=2025
+make run year=2025 day=1 part=2
+make run-all year=2025
+```
+
+The default year is 2025 and the default day and part are 1. The 2022 scripts
+run both parts together; `part` applies only to 2025. Day 12 of 2025 has one part.
+There are no automated test suites.
+
+`run-all` runs implemented days in numerical order, stopping on the first error.
+For 2025 it runs every available part, including only part 1 for day 12.
+For 2022 it runs each day's combined solution. Day 17 is unfinished: its second
+part simulates one trillion blocks directly, so a full run will not finish in a
+practical amount of time. You can select a subset with, for example,
+`make run-all year=2022 N=3` to run days 1 through 3.
+
+The root Makefile delegates to each year's Makefile. You can also run commands
+directly, such as `make -C aoc2022 run day=1` or `make -C aoc2025 run day=2 part=1`.
+Use `make help` or `make -C aoc2022 help` to list commands.
+
+The 2022 project uses [uv](https://docs.astral.sh/uv/guides/projects/) to manage
+Python and its environment. Install uv, then run:
+
+```sh
+make deps year=2022
+make run year=2022 day=1
+```
+
+`make deps` uses `uv sync`; solution commands use `uv run`, so manual environment
+activation is unnecessary. Python defaults to 3.10 and NumPy retains its existing
+1.23.5 pin. Override the tools with `UV=/path/to/uv` or `JULIA=/path/to/julia`.
+
+To add a year, create `aocYYYY/Makefile`, its language setup, and `dayN/`
+directories. The root Makefile discovers year Makefiles automatically; implement
+`help`, `deps`, `run`, and `run-all` targets in the new year.
