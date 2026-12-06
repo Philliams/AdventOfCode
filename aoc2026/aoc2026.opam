@@ -1,0 +1,10 @@
+opam-version: "2.0"
+synopsis: "Advent of Code 2026 solutions"
+license: "MIT"
+depends: [
+  "dune" {>= "3.25"}
+  "ocaml"
+]
+build: [
+  ["dune" "build" "-j" jobs]
+]

@@ -67,6 +67,46 @@ make run year=2022 day=1
 activation is unnecessary. Python defaults to 3.10 and NumPy retains its existing
 1.23.5 pin. Override the tools with `UV=/path/to/uv` or `JULIA=/path/to/julia`.
 
+The 2026 solutions use OCaml, opam, and Dune. Each day has its own directory:
+
+```text
+aoc2026/
+    Makefile
+    dune-project
+    aoc2026.opam
+    day1/
+        dune
+        part1.ml
+```
+
+With opam initialized and a compiler switch selected, run:
+
+```sh
+make deps year=2026
+make build year=2026
+make run-part year=2026 day=1 part=1
+make run year=2026 day=1
+make year=2026
+```
+
+You can also run these targets directly with `make -C aoc2026`.
+`run` runs all existing parts for the selected day; `run-all` runs days 1 through
+`N` (currently 1), stopping on failure. Increase `N` in the year's Makefile as
+you add days, or pass it on the command line. `run-day` is a year-local alias for `run`.
+Commands use `opam exec` to select the switch environment; no manual environment
+activation is required. Use `OPAM=/path/to/opam` if opam is not on your PATH.
+
+To add part 2, create `day1/part2.ml` and change `day1/dune` to:
+
+```lisp
+(executables
+ (names part1 part2))
+```
+
+New days follow the same layout. Keep input files next to their solutions;
+executables run from `aoc2026`, so read inputs using paths such as `day1/input.txt`.
+The current day 1 part 1 greeting is preserved as a starting point.
+
 To add a year, create `aocYYYY/Makefile`, its language setup, and `dayN/`
 directories. The root Makefile discovers year Makefiles automatically; implement
 `help`, `deps`, `run`, and `run-all` targets in the new year.
