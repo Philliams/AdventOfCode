@@ -1,0 +1,4 @@
+(executables
+ (names part1 part2)
+ (libraries str)
+)

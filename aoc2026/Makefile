@@ -1,6 +1,6 @@
 MAKEFLAGS += --no-print-directory
 
-day ?= 6
+day ?= 7
 part ?= 1
 N ?= 2
 
@@ -8,11 +8,11 @@ build:
 	opam exec -- dune build
 
 run-part:
-	opam exec -- dune exec ./day$(day)/part$(part).exe
+	OCAMLRUNPARAM=b opam exec -- dune exec ./day$(day)/part$(part).exe
 
 run:
-	opam exec -- dune exec ./day$(day)/part1.exe
-	opam exec -- dune exec ./day$(day)/part2.exe
+	OCAMLRUNPARAM=b opam exec -- dune exec ./day$(day)/part1.exe
+	OCAMLRUNPARAM=b opam exec -- dune exec ./day$(day)/part2.exe
 
 
 run-all:

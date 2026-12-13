@@ -46,20 +46,14 @@ let all_edges, all_nodes = List.fold_left
     (edge_table, node_set)
     edge_list;;
 
-(* let start_id = 7;; *)
-let start_id = 2026;;
+(* let's get only the corners and edges *)
 
-let anchors =
-  [ (1, (47,30)); (2, (29,59)); (3, (56,35))]
-  |> List.to_seq
-  |> Hashtbl.of_seq
+let m = int_of_float (sqrt (float_of_int (IntSet.cardinal all_nodes)));;
 
-(* let anchors =
-  [ (1, (11,20)); (2, (10,22)); (3, (12,20))]
-  |> List.to_seq
-  |> Hashtbl.of_seq *)
+let first_corner = all_nodes |> IntSet.to_seq |> Seq.find 
+    (fun e -> IntSet.cardinal (Hashtbl.find all_edges e) = 2) |> Option.get;;
 
-let bfs_find_distances edges start =
+let bfs_find_corners edges start =
   let visited = ref IntSet.empty in
   let queue = Queue.create () in
   let result = ref [] in
@@ -67,10 +61,61 @@ let bfs_find_distances edges start =
   visited := IntSet.add start !visited;
   Queue.add (start, 0) queue;
 
-  while not (Queue.is_empty queue) && List.length !result < 3 do
+  while not (Queue.is_empty queue) do
     let node, dist = Queue.pop queue in
 
-    if node > 0 && node <= 3 then result := (node, dist) :: !result;
+    let neighbors =
+      match Hashtbl.find_opt edges node with
+      | Some ns -> ns
+      | None -> IntSet.empty
+    in
+
+    if IntSet.cardinal neighbors = 2 then result := (node, dist) :: !result;
+
+    if IntSet.cardinal neighbors >= 2 && IntSet.cardinal neighbors <= 3 then
+        IntSet.iter
+        (fun neighbor ->
+            if not (IntSet.mem neighbor !visited)  then (
+            visited := IntSet.add neighbor !visited;
+            Queue.add (neighbor, dist + 1) queue)
+            )
+        neighbors
+  done;
+
+  !result;;
+
+
+let all_corners = bfs_find_corners all_edges first_corner;;
+
+(* 
+    now we know the distances of the corners to the starting corner
+    Corner: 1219, Distance: 80
+    Corner: 735, Distance: 40
+    Corner: 1590, Distance: 40
+    Corner: 464, Distance: 0
+
+    so we can imply the structure isomorphic to
+
+    464 - 1590
+     |     |
+    735 - 1219
+
+    Starting from the 4 corners, we can uniquely triangule the anchor points
+
+*)
+
+let bfs_find_distances edges start anchors =
+  let visited = ref IntSet.empty in
+  let queue = Queue.create () in
+  let result = ref [] in
+
+  visited := IntSet.add start !visited;
+  Queue.add (start, 0) queue;
+
+  while not (Queue.is_empty queue) && List.length !result < IntSet.cardinal anchors do
+    let node, dist = Queue.pop queue in
+
+    if IntSet.mem node anchors then result := (node, dist) :: !result;
 
     let neighbors =
       match Hashtbl.find_opt edges node with
@@ -88,80 +133,84 @@ let bfs_find_distances edges start =
 
   !result;;
 
-let edge_distances = bfs_find_distances all_edges start_id;;
+let corner_anchors = 
+    [
+        (464, (40,40));
+        (735, (40,0));
+        (1219, (40,40));
+        (1590, (0,40))
+    ]
+    |> List.to_seq
+    |> Hashtbl.of_seq;;
 
-let () =
-    List.iter
-        (fun (node, dist) ->
-            Printf.printf "Node: %d, Distance: %d\n" node dist
-        )
-        edge_distances;;
+let corner_distances_anchor_1 = 
+    List.sort
+    (fun (a, _) (b, _) -> Int.compare a b)
+    (bfs_find_distances all_edges 1 (IntSet.of_list [464; 1590; 735; 1219]));;
+
+let corner_distances_anchor_2 = 
+    List.sort
+    (fun (a, _) (b, _) -> Int.compare a b)
+    (bfs_find_distances all_edges 2 (IntSet.of_list [464; 1590; 735; 1219]));;
+
+let corner_distances_anchor_3 = 
+    List.sort
+    (fun (a, _) (b, _) -> Int.compare a b)
+    (bfs_find_distances all_edges 3 (IntSet.of_list [464; 1590; 735; 1219]));;
+
+let corner_distances_anchor_target = 
+    List.sort
+    (fun (a, _) (b, _) -> Int.compare a b)
+    (bfs_find_distances all_edges 2026 (IntSet.of_list [464; 1590; 735; 1219]));;
+
+let first (a, b) = a
+let second (a, b) = b
+
 
 (* 
-    this sets up the system of equations:
 
-    |x-47|+|y-30| = d1 (32)
-    |x-29|+|y-59| = d2 (15)
-    |x-56|+|y-35| = d3 (36)
+    Starting with the initial coordinates system
 
-    A simple test would be to walk the edge of one of the squares until all the distances match, but this would be O(d)
-    where d is the distance to the chosen anchor.
+    464 - 1590
+     |     |
+    735 - 1219
 
-    A better way is to transform the problem by rotating 45 degrees,. The problem becomes axis-aligned rectangles
+    we can compare the displacements for the corner-derived coordinates with the provided coordinates and turn it 180 degrees:
 
-    To find the intersection of axis aligned rectangles, we take the max of the bottom left edges, and the min of the top right edges
+    1219 - 735
+     |      |
+    1590 - 464
+
+    We can also see that there's an offset, we can calculate this dynamically
 
 *)
 
-let solution_data = List.map (
-    fun (id, dist) ->
-        let (x, y) = (Hashtbl.find anchors id) in
-        (id, dist, (x + y, x - y) )) edge_distances;;
+let n = m - 1;;
 
-let (_, dist, (u, v)) = List.nth solution_data 0;;
+let da1 = second (List.nth corner_distances_anchor_1 2);;
+let db1 = second (List.nth corner_distances_anchor_1 1);;
 
-let (x_min, y_min) = List.fold_left 
-    (
-        fun (a, b) (id, dist, (x_, y_)) -> (max a (x_ - dist), max b (y_ - dist))
-    )
-    (u - dist, v - dist)
-    solution_data;;
+let x1 = (n + da1 - db1) / 2;;
+let y1 = (da1 + db1 - n) / 2;;
 
-let (x_max, y_max) = List.fold_left
-    (
-        fun (a, b) (id, dist, (x_, y_)) -> (min a (x_ + dist), min b (y_ + dist))
-    )
-    (u + dist, v + dist)
-    solution_data;;
+let da2 = second (List.nth corner_distances_anchor_2 2);;
+let db2 = second (List.nth corner_distances_anchor_2 1);;
 
-let all_xs = List.init (x_max - x_min + 1) (fun i -> x_min + i);;
-let all_ys = List.init (y_max - y_min + 1) (fun i -> y_min + i);;
-let all_solutions = cartesian_product all_xs all_ys;;
+let x2 = (n + da2 - db2) / 2;;
+let y2 = (da2 + db2 - n) / 2;;
 
-let validate_sol (x, y) = List.fold_left
-        (
-            fun acc (_, dist, (a, b)) -> max (abs (x - a)) (abs (y - b)) = dist && acc
-        )
-        true
-        solution_data;;
+let da3 = second (List.nth corner_distances_anchor_3 2);;
+let db3 = second (List.nth corner_distances_anchor_3 1);;
 
-let solution = List.filter validate_sol all_solutions;;
+let x3 = (n + da3 - db3) / 2;;
+let y3 = (da3 + db3 - n) / 2;;
 
-let () =
-  List.iter (fun (a, b) -> Printf.printf "sol (%d, %d)\n" a b) solution;;
+let (dx, dy) = (47 - x1, 30 - y1);;
 
-let () =
-  List.iter (fun (a, b) -> Printf.printf "sol (%d, %d)\n" ((a + b) / 2) ((a - b) / 2)) solution;;
+let da_target = second (List.nth corner_distances_anchor_target 2);;
+let db_target = second (List.nth corner_distances_anchor_target 1);;
 
+let x_target = dx + (n + da_target - db_target) / 2;;
+let y_target = dy + (da_target + db_target - n) / 2;;
 
-let () =
-    List.iter
-        (fun (id, dist, (x, y)) ->
-            Printf.printf "(%d, %d, (%d, %d))\n" id dist x y
-        )
-        solution_data;;
-
-let () =
-    Printf.printf "Bottom left: (%d, %d)\n" x_min y_min;
-
-    Printf.printf "Top right: (%d, %d)\n" x_max y_max;;
+Printf.printf "Target coordinates: (%d, %d)\n" x_target y_target;;
