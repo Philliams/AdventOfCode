@@ -28,7 +28,7 @@ let contains_substring s sub_s =
     true
   with Not_found -> false
 
-let parse_string_to_coordinate_data s coord_data_table = 
+let parse_string_to_coordinate_data all_nodes s coord_data_table = 
 
     let parts = String.split_on_char ' ' s in
 
@@ -42,7 +42,9 @@ let parse_string_to_coordinate_data s coord_data_table =
         let y = List.nth coords 1 |> int_of_string in
 
         let existing_data = Hashtbl.find_opt coord_data_table id |> Option.value ~default:[] in
-        Hashtbl.replace coord_data_table id (Known {x=x; y=y} :: existing_data)
+        Hashtbl.replace coord_data_table id (Known {x=x; y=y} :: existing_data);
+
+        StrSet.add id all_nodes
 
     else if contains_substring s "from" then
 
@@ -58,9 +60,8 @@ let parse_string_to_coordinate_data s coord_data_table =
         (* a = b + offset *)
         let existing_data_a = Hashtbl.find_opt coord_data_table a |> Option.value ~default:[] in
         Hashtbl.replace coord_data_table a (Delta {anchor=b; offset=(dx, dy)} :: existing_data_a);
-        (* b = a - offset *)
-        let existing_data_b = Hashtbl.find_opt coord_data_table b |> Option.value ~default:[] in
-        Hashtbl.replace coord_data_table b (Delta {anchor=a; offset=(-dx, -dy)} :: existing_data_b);
+
+        StrSet.union all_nodes (StrSet.of_list [a; b])
 
     else if contains_substring s "between" then
         let c = List.nth parts 0 in
@@ -70,125 +71,185 @@ let parse_string_to_coordinate_data s coord_data_table =
         (* c between a and b*)
         let existing_data_c = Hashtbl.find_opt coord_data_table c |> Option.value ~default:[] in
         Hashtbl.replace coord_data_table c (Between {l=a; r=b} :: existing_data_c);
-        (* c between a and b, but looking for a*)
-        let existing_data_a = Hashtbl.find_opt coord_data_table a |> Option.value ~default:[] in
-        Hashtbl.replace coord_data_table a (Left {m=c; r=b} :: existing_data_a);
-        (* c between a and b, but looking for b*)
-        let existing_data_b = Hashtbl.find_opt coord_data_table b |> Option.value ~default:[] in
-        Hashtbl.replace coord_data_table b (Right {l=a; m=c} :: existing_data_b)
 
+        StrSet.union all_nodes (StrSet.of_list [a; b; c])
 
-let rec try_over_list f v = 
-    match v with
-    | [] -> failwith "no list elements succeeded"
-    | x :: xs ->
-        match f x with
-        | result -> result
-        | exception _ -> try_over_list f xs;;
-
-let rec single_op_check coord_data coord_table mem_table visited =
-    match coord_data with
-    | Known { x; y } -> 
-        (x, y)
-    | Delta { anchor = s; offset = (dx, dy) } ->
-        let (x, y) = if Hashtbl.mem mem_table s then 
-            Hashtbl.find mem_table s
-        else
-            calculate_coords s coord_table mem_table visited
-        in
-        (x + dx, y + dy)
-    | Between { l = s1; r = s2 } ->
-        let (x1, y1) = if Hashtbl.mem mem_table s1 then 
-            Hashtbl.find mem_table s1
-        else
-            calculate_coords s1 coord_table mem_table visited
-        in
-        let (x2, y2) = if Hashtbl.mem mem_table s2 then 
-            Hashtbl.find mem_table s2
-        else
-            calculate_coords s2 coord_table mem_table visited
-        in
-        ((x1 + x2) / 2, (y1 + y2) / 2)
-    | Left { m = s1; r = s2 } ->
-        (* m = (r + l ) / 2 *)
-        (* l = 2 * m - r*)
-        let (x1, y1) = if Hashtbl.mem mem_table s1 then 
-            Hashtbl.find mem_table s1
-        else
-            calculate_coords s1 coord_table mem_table visited
-        in
-        let (x2, y2) = if Hashtbl.mem mem_table s2 then 
-            Hashtbl.find mem_table s2
-        else
-            calculate_coords s2 coord_table mem_table visited
-        in
-        (2 * x1 - x2, 2 * y1 - y2)
-    | Right { l = s1; m = s2 } ->
-        (* m = (r + l ) / 2 *)
-        (* r = 2 * m - l*)
-        let (x1, y1) = if Hashtbl.mem mem_table s1 then 
-            Hashtbl.find mem_table s1
-        else
-            calculate_coords s1 coord_table mem_table visited
-        in
-        let (x2, y2) = if Hashtbl.mem mem_table s2 then 
-            Hashtbl.find mem_table s2
-        else
-            calculate_coords s2 coord_table mem_table visited
-        in
-        (2 * x2 - x1, 2 * y2 - y1)
-
-and calculate_coords id coord_table mem_table visited =
-    if StrSet.mem id visited then failwith "loop"
-    else if Hashtbl.mem mem_table id then Hashtbl.find mem_table id
     else
-        (* let () = Printf.printf "ID=%s\n" id in *)
-        let coord_datas = Hashtbl.find coord_table id in
+        all_nodes
 
-        let (x, y) = match coord_datas with
-            | [] -> failwith "no coord datas"
-            | lst -> try_over_list (fun v -> single_op_check v coord_table mem_table (StrSet.add id visited)) lst
-        in
-        Hashtbl.replace mem_table id (x, y);
-        (x, y);;
 
 
 let coordinate_data_table : (string, coordinate_data list ) Hashtbl.t = Hashtbl.create 16;;
-let memoization_table : (string, int * int) Hashtbl.t = Hashtbl.create 16;;
+let node_set =  List.fold_left
+    (
+        fun acc s -> parse_string_to_coordinate_data acc s coordinate_data_table
+    )
+    StrSet.empty
+    lines;;
 
-List.iter (fun s -> parse_string_to_coordinate_data s coordinate_data_table) lines;;
+let sorted_list = StrSet.elements node_set;;
 
-(* let () =
-    Hashtbl.iter
-        (fun key values ->
-            Printf.printf "\n%s:\n" key;
-            List.iter print_coordinate_data values
+
+(* DISCLAIMER *)
+(* Below is AI-generated code, getting the linear programming solver working in OCAML *)
+(* was a huge pain on windows, so instead generating SMT-LIB files to upload to z3 *)
+
+(* the logic itself is relatively straight-forward *)
+(* known points give equality constraints such as x_i = known_x, y_i = known_y *)
+(* delta constraints are similar x_i - x_j = known_delta, y_i - y_j = known_delta *)
+(* the inbetween points work out to x_m = (x_l + x_r) / 2, y_m = (y_l + y_r) / 2 *)
+(* The annoying part is exporting it to an LP format that can be used with an external solver *)
+
+(* Generate variable names *)
+let get_x node = Printf.sprintf "x_%s" node;;
+let get_y node = Printf.sprintf "y_%s" node;;
+
+(* SMT-LIB represents negative integers as (- n) *)
+let smt_int n =
+    let s = string_of_int n in
+    if n < 0 then
+        Printf.sprintf "(- %s)"
+            (String.sub s 1 (String.length s - 1))
+    else
+        s;;
+
+
+(* ==================== Generate constraints ==================== *)
+
+let make_constraints node data =
+    let x = get_x node in
+    let y = get_y node in
+
+    match data with
+
+    (* x = px, y = py *)
+    | Known {x = px; y = py} ->
+        [
+            Printf.sprintf "(assert (= %s %s))"
+                x (smt_int px);
+
+            Printf.sprintf "(assert (= %s %s))"
+                y (smt_int py);
+        ]
+
+    (* node = anchor + offset *)
+    | Delta {anchor; offset = (dx, dy)} ->
+        [
+            Printf.sprintf "(assert (= %s (+ %s %s)))"
+                x (get_x anchor) (smt_int dx);
+
+            Printf.sprintf "(assert (= %s (+ %s %s)))"
+                y (get_y anchor) (smt_int dy);
+        ]
+
+    (* 2 * node = left + right *)
+    | Between {l; r} ->
+        [
+            Printf.sprintf "(assert (= (* 2 %s) (+ %s %s)))"
+                x (get_x l) (get_x r);
+
+            Printf.sprintf "(assert (= (* 2 %s) (+ %s %s)))"
+                y (get_y l) (get_y r);
+        ]
+
+    (* node + right = 2 * midpoint *)
+    | Left {m; r} ->
+        [
+            Printf.sprintf "(assert (= (+ %s %s) (* 2 %s)))"
+                x (get_x r) (get_x m);
+
+            Printf.sprintf "(assert (= (+ %s %s) (* 2 %s)))"
+                y (get_y r) (get_y m);
+        ]
+
+    (* left + node = 2 * midpoint *)
+    | Right {l; m} ->
+        [
+            Printf.sprintf "(assert (= (+ %s %s) (* 2 %s)))"
+                (get_x l) x (get_x m);
+
+            Printf.sprintf "(assert (= (+ %s %s) (* 2 %s)))"
+                (get_y l) y (get_y m);
+        ];;
+
+
+let constraints =
+    List.concat_map
+        (fun node ->
+            let data =
+                Hashtbl.find_opt coordinate_data_table node
+                |> Option.value ~default:[]
+            in
+            List.concat_map (make_constraints node) data
         )
-        coordinate_data_table;; *)
+        sorted_list;;
 
-Printf.printf "================ X \n";;
 
-List.iter print_coordinate_data
-    (Hashtbl.find coordinate_data_table "X");;
+(* ==================== Declare decision variables ==================== *)
 
-Printf.printf "================ FKN \n";;
+let declarations =
+    List.concat_map
+        (fun node ->
+            [
+                Printf.sprintf "(declare-const %s Int)"
+                    (get_x node);
 
-List.iter print_coordinate_data
-    (Hashtbl.find coordinate_data_table "FKN");;
+                Printf.sprintf "(declare-const %s Int)"
+                    (get_y node);
+            ]
+        )
+        sorted_list;;
 
-Printf.printf "================ FSWWJM\n";;
 
-List.iter print_coordinate_data
-    (Hashtbl.find coordinate_data_table "FSWWJM");;
+(* ==================== Construct SMT-LIB program ==================== *)
 
-Printf.printf "================ VDQQCG\n";;
+let smt_program =
+    String.concat "\n"
+        (
+            [
+                "(set-logic QF_LIA)";
+                "(set-option :produce-models true)";
+                "";
 
-List.iter print_coordinate_data
-    (Hashtbl.find coordinate_data_table "VDQQCG");;
+                Printf.sprintf "; Number of nodes: %d"
+                    (StrSet.cardinal node_set);
 
-(* 
-    X -> Left: c=FKN, b=FSWWJM
-*)
+                Printf.sprintf "; Number of constraints: %d"
+                    (List.length constraints);
 
-let (solx, soly) = calculate_coords "VDQQCG" coordinate_data_table memoization_table StrSet.empty;;
-let () = Printf.printf "(%d, %d) \n" solx soly;;
+                "";
+                "; Variable declarations";
+            ]
+
+            @ declarations
+
+            @ [""; "; Coordinate constraints"]
+
+            @ constraints
+
+            @ [
+                "";
+                "; Solve the constraint system";
+                "(check-sat)";
+                "(get-model)";
+            ]
+        );;
+
+
+(* ==================== Output ==================== *)
+
+
+let out_file = Filename.concat
+        (Filename.concat (Sys.getcwd ()) "day7") "coordinates.smt2";;
+
+(* Export the formulation to a file *)
+let () =
+    Out_channel.with_open_text out_file
+        (fun out ->
+            output_string out smt_program;
+            output_char out '\n'
+        );;
+
+(* Z3 solver gives *)
+let (xsol, ysol) = (11005, 11361);;
+let () = Printf.printf "Solution: (%d, %d)\n" xsol ysol;;
