@@ -1,6 +1,6 @@
 MAKEFLAGS += --no-print-directory
 
-day ?= 4
+day ?= 6
 part ?= 1
 N ?= 2
 

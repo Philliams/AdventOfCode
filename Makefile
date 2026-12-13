@@ -1,6 +1,6 @@
 MAKEFLAGS += --no-print-directory
 
-year ?= 2025
+year ?= 2026
 YEARS := $(patsubst aoc%/Makefile,%,$(wildcard aoc*/Makefile))
 
 .DEFAULT_GOAL := run-all
