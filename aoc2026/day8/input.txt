@@ -1,0 +1,3 @@
+Seed: gncqthjs
+Password start: 1391
+Password length: 16

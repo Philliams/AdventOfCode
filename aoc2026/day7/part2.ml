@@ -251,5 +251,6 @@ let () =
         );;
 
 (* Z3 solver gives *)
+(* SMT-LIB 2 script *)
 let (xsol, ysol) = (11005, 11361);;
 let () = Printf.printf "Solution: (%d, %d)\n" xsol ysol;;
