@@ -8,7 +8,7 @@ let read_file filename =
         (Filename.concat (Sys.getcwd ()) "day9") filename in
     In_channel.with_open_text file_path In_channel.input_lines;;
 
-let lines : string list = read_file "test_input_1.txt";;
+let lines : string list = read_file "input.txt";;
 
 let grid : (int * int, char) Hashtbl.t = Hashtbl.create 64;;
 
@@ -55,7 +55,12 @@ let edges = Hashtbl.fold
     (fun (i, j) c acc ->
         
         let edges = List.filter
-            (fun e -> Option.is_some (Hashtbl.find_opt grid e))
+            (fun (x, y) ->
+                match Hashtbl.find_opt grid (x, y) with
+                | Some n_type ->
+                    List.mem (i, j) (edge_lookup n_type (x, y))
+                | None -> false
+            )
             (edge_lookup c (i, j))
         in
 
@@ -86,24 +91,19 @@ let print_time_lookup c =
     else if c = 'J' then 13
     else 0
 
-let total_print_time = Hashtbl.fold
-    (
-        fun (i, j) node acc -> 
-            let increment = (print_time_lookup node) * ((j + 1) + 1_000 * i) in
-            acc + increment
-
-    )
-    grid
-    0;;
+let degree edges (i, j) =
+    List.fold_left
+        (fun acc (x, y) ->
+            if EdgeSet.mem (i, j, x, y) edges then acc + 1
+            else acc
+        )
+        0
+        [(i - 1, j); (i + 1, j); (i, j - 1); (i, j + 1)]
 
 let iteratively_infer grid edges = 
     let keys = Hashtbl.to_seq_keys grid |> List.of_seq in
     let deg_2_nodes = List.filter
-        (fun (i, j) -> 2 = EdgeSet.cardinal (
-            EdgeSet.filter
-                (fun (x, y, _, _) -> x = i && y = j)
-                edges
-            )
+        (fun (i, j) -> 2 = degree edges (i, j)
         )
         keys
     in
@@ -116,17 +116,20 @@ let iteratively_infer grid edges =
             let u = EdgeSet.mem (i, j, i, j - 1) edges in
             let d = EdgeSet.mem (i, j, i, j + 1) edges in
 
-            let node_type =
-                if l && r then '-'
-                else if l && u then 'J'
-                else if l && d then '7'
-                else if r && u then 'L'
-                else if r && d then 'F'
-                else if u && d then '|'
-                else '.'
-            in
+            if Hashtbl.find grid (i, j) = '.' then
+                let node_type =
+                    if l && r then '-'
+                    else if l && u then 'J'
+                    else if l && d then '7'
+                    else if r && u then 'L'
+                    else if r && d then 'F'
+                    else if u && d then '|'
+                    else '.'
+                in
 
-            Hashtbl.replace grid (i, j) node_type
+                Hashtbl.replace grid (i, j) node_type
+            else
+                ()
         )
         deg_2_nodes;
 
@@ -136,58 +139,69 @@ let iteratively_infer grid edges =
         This forces the selection of a specific char
     *)
     let unconstrained_nodes = List.filter
-        (fun (i, j) -> 2 < EdgeSet.cardinal (
-            EdgeSet.filter
-                (fun (x, y, _, _) -> x = i && y = j)
-                edges
-            )
+        (fun (i, j) -> Hashtbl.find grid (i, j) = '.' && 2 < degree edges (i, j)
         )
         keys
     in
 
     List.fold_left
         (fun acc (i, j) ->
-            let l = Option.value (Hashtbl.find_opt grid (i - 1, j)) ~default:'.' <> '.' in
-            let r = Option.value (Hashtbl.find_opt grid (i + 1, j)) ~default:'.' <> '.' in
-            let u = Option.value (Hashtbl.find_opt grid (i, j - 1)) ~default:'.' <> '.' in
-            let d = Option.value (Hashtbl.find_opt grid (i, j + 1)) ~default:'.' <> '.' in
+
+            let is_constrained (x, y) =
+                match Hashtbl.find_opt grid (x, y) with
+                | Some c when c <> '.' ->
+                    EdgeSet.mem (i, j, x, y) acc &&
+                    List.mem (i, j) (edge_lookup c (x, y))
+                | _ -> false
+            in
+
+
+            let l = is_constrained (i - 1, j) in
+            let r = is_constrained (i + 1, j) in
+            let u = is_constrained (i, j - 1) in
+            let d = is_constrained (i, j + 1) in
 
             let node_type =
-                if l && r then '-'
-                else if l && u then 'J'
-                else if l && d then '7'
-                else if r && u then 'L'
-                else if r && d then 'F'
-                else if u && d then '|'
-                else '.'
+                match (l, r, u, d) with
+                | (true, true, false, false) -> '-'
+                | (true, false, true, false) -> 'J'
+                | (true, false, false, true) -> '7'
+                | (false, true, true, false) -> 'L'
+                | (false, true, false, true) -> 'F'
+                | (false, false, true, true) -> '|'
+                | _ -> '.'
             in
 
-            Hashtbl.replace grid (i, j) node_type;
-
-            let remaining_edges = EdgeSet.filter
-                (fun (x1, y1, x2, y2) ->
-                    (x1, y1) <> (i, j) &&
-                    (x2, y2) <> (i, j)
-                )
+            if node_type = '.' then
                 acc
-            in 
+            else (
+                Hashtbl.replace grid (i, j) node_type;
 
-            let edges = List.filter
-                (fun e -> Option.is_some (Hashtbl.find_opt grid e))
-                (edge_lookup node_type (i, j))
-            in
+                let remaining_edges = EdgeSet.filter
+                    (fun (x1, y1, x2, y2) ->
+                        (x1, y1) <> (i, j) &&
+                        (x2, y2) <> (i, j)
+                    )
+                    acc
+                in 
 
-            let new_acc = List.fold_left
-                (fun acc (x, y) ->
-                    let s1 = EdgeSet.add (i, j, x, y) acc in
-                    let s2 = EdgeSet.add (x, y, i, j) s1 in
-                    s2
-                )
-                remaining_edges
-                edges
-            in
+                let edges = List.filter
+                    (fun e -> Option.is_some (Hashtbl.find_opt grid e))
+                    (edge_lookup node_type (i, j))
+                in
 
-            new_acc
+                let new_acc = List.fold_left
+                    (fun acc (x, y) ->
+                        let s1 = EdgeSet.add (i, j, x, y) acc in
+                        let s2 = EdgeSet.add (x, y, i, j) s1 in
+                        s2
+                    )
+                    remaining_edges
+                    edges
+                in
+
+                new_acc
+            )
         )
         edges
         unconstrained_nodes;;
@@ -197,6 +211,25 @@ let iteratively_infer grid edges =
 
 let current_edges = ref edges;;
 let changed = ref true;;
+
+print_endline " ==== START ====";
+
+(* List.iteri
+    (fun i line ->
+        String.iteri
+            (fun j _ ->
+                let c = Option.value
+                    (Hashtbl.find_opt grid (j, i))
+                    ~default:'#'
+                in
+                print_char c
+            )
+            line;
+        print_newline ()
+    )
+    lines;;
+
+print_endline "===================="; *)
 
 while !changed do
     let previous_grid = Hashtbl.copy grid in
@@ -215,13 +248,15 @@ while !changed do
     in
 
     changed := edges_changed || grid_changed;
-    current_edges := new_edges
+    current_edges := new_edges;
+
+
 done;;
 
 let edges = !current_edges;;
 
 
-List.iter print_endline lines;;
+(* List.iter print_endline lines;; *)
 
 (* Hashtbl.iter
     (fun (i, j) c ->
@@ -231,7 +266,7 @@ List.iter print_endline lines;;
 
 print_endline "====================";;
 
-List.iteri
+(* List.iteri
     (fun i line ->
         String.iteri
             (fun j _ ->
@@ -244,7 +279,18 @@ List.iteri
             line;
         print_newline ()
     )
-    lines;;
+    lines;; *)
+
+
+let total_print_time = Hashtbl.fold
+    (
+        fun (i, j) node acc -> 
+            let increment = (print_time_lookup node) * ((j + 1) + 1_000 * i) in
+            acc + increment
+
+    )
+    grid
+    0;;
 
 Printf.printf "%d\n" total_print_time;;
 
